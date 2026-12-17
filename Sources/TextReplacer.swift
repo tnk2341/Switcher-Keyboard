@@ -19,7 +19,7 @@ final class TextReplacer {
         workQueue.async {
             let currentScript = InputSourceManager.shared.currentScript()
             let selectionState = self.detectSelectionViaAX()
-            let savedPasteboard = self.snapshotPasteboard()
+            let savedPasteboard = DispatchQueue.main.sync { self.snapshotPasteboard() }
 
             var copiedText: String?
             var didAutoSelectWord = false
@@ -62,7 +62,7 @@ final class TextReplacer {
                 if didAutoSelectWord {
                     self.sendKeyCombo(keyCode: 124, flags: []) // Right arrow to clear selection
                 }
-                self.restorePasteboard(savedPasteboard)
+                DispatchQueue.main.sync { self.restorePasteboard(savedPasteboard) }
                 return
             }
 
@@ -73,21 +73,23 @@ final class TextReplacer {
                     self.sendKeyCombo(keyCode: 51, flags: []) // Backspace
                     usleep(4_000)
                 }
-                usleep(15_000)
+                usleep(20_000)
             }
 
-            let pasteboard = NSPasteboard.general
-            pasteboard.clearContents()
-            pasteboard.setString(result.text, forType: .string)
-            usleep(20_000)
+            DispatchQueue.main.sync {
+                let pasteboard = NSPasteboard.general
+                pasteboard.clearContents()
+                pasteboard.setString(result.text, forType: .string)
+            }
+            usleep(40_000)
             self.sendKeyCombo(keyCode: 9, flags: [.maskCommand]) // 'v'
 
             DispatchQueue.main.async {
                 InputSourceManager.shared.switchToScript(result.targetScript)
             }
 
-            usleep(120_000)
-            self.restorePasteboard(savedPasteboard)
+            usleep(350_000)
+            DispatchQueue.main.sync { self.restorePasteboard(savedPasteboard) }
         }
     }
 
@@ -96,7 +98,7 @@ final class TextReplacer {
             // Wait briefly for the Space key event to be processed by the target app
             usleep(35_000)
 
-            let savedPasteboard = self.snapshotPasteboard()
+            let savedPasteboard = DispatchQueue.main.sync { self.snapshotPasteboard() }
 
             // Step left past the space
             self.sendKeyCombo(keyCode: 123, flags: []) // Left arrow
@@ -107,14 +109,16 @@ final class TextReplacer {
                 self.sendKeyCombo(keyCode: 51, flags: []) // Backspace
                 usleep(4_000)
             }
-            usleep(15_000)
-
-            let pasteboard = NSPasteboard.general
-            pasteboard.clearContents()
-            pasteboard.setString(replacement, forType: .string)
             usleep(20_000)
+
+            DispatchQueue.main.sync {
+                let pasteboard = NSPasteboard.general
+                pasteboard.clearContents()
+                pasteboard.setString(replacement, forType: .string)
+            }
+            usleep(40_000)
             self.sendKeyCombo(keyCode: 9, flags: [.maskCommand]) // Cmd+V
-            usleep(30_000)
+            usleep(40_000)
 
             // Step right past the space
             self.sendKeyCombo(keyCode: 124, flags: []) // Right arrow
@@ -123,8 +127,8 @@ final class TextReplacer {
                 InputSourceManager.shared.switchToScript(targetScript)
             }
 
-            usleep(120_000)
-            self.restorePasteboard(savedPasteboard)
+            usleep(350_000)
+            DispatchQueue.main.sync { self.restorePasteboard(savedPasteboard) }
         }
     }
 
@@ -158,14 +162,20 @@ final class TextReplacer {
     }
 
     private func copyCurrentSelection() -> String? {
-        let pasteboard = NSPasteboard.general
-        let beforeChangeCount = pasteboard.changeCount
+        let beforeChangeCount = DispatchQueue.main.sync { NSPasteboard.general.changeCount }
         sendKeyCombo(keyCode: 8, flags: [.maskCommand]) // 'c'
 
-        for _ in 0..<15 {
+        for _ in 0..<20 {
             usleep(12_000)
-            if pasteboard.changeCount != beforeChangeCount {
-                return pasteboard.string(forType: .string)
+            let copied: String? = DispatchQueue.main.sync {
+                let pasteboard = NSPasteboard.general
+                if pasteboard.changeCount != beforeChangeCount {
+                    return pasteboard.string(forType: .string)
+                }
+                return nil
+            }
+            if copied != nil {
+                return copied
             }
         }
         return nil
